@@ -12,7 +12,7 @@ from langchain_core.runnables import RunnablePassthrough
 
 # ページ設定
 st.set_page_config(page_title="校則AI αasystem", page_icon="🏫")
-st.title("校則AI αasystem")
+st.title("校則AI")
 
 # サイドバーでAPIキーとPDFの設定
 with st.sidebar:
