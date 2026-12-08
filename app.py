@@ -141,7 +141,7 @@ else:
     retriever = build_retriever(uploaded_file.name, uploaded_file.getvalue())
 
     llm = ChatGroq(
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-20b",
         groq_api_key=groq_api_key,
         temperature=0,
     )
