@@ -1,14 +1,18 @@
+import json
 import os
 import tempfile
 import streamlit as st
 from langchain_community.document_loaders import PyPDFLoader, TextLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
-from langchain_groq import ChatGroq
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnablePassthrough
+from langchain_groq import ChatGroq
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_chroma import Chroma
+
+ALLOWED_EXTENSIONS = ["pdf", "txt", "md", "json"]
 
 # ページ設定
 st.set_page_config(page_title="校則AI αasystem", page_icon="🏫")
@@ -19,18 +23,18 @@ with st.sidebar:
     mode = st.radio(
         "モードを選択",
         options=["校則モード", "自由資料モード"],
-        help="校則モードは校則案内専用、自由資料モードはPDF・TXT・MDの各種資料に対応します。",
+        help="校則モードは校則案内専用、自由資料モードはPDF・TXT・MD・JSONの各種資料に対応します。",
     )
     groq_api_key = st.text_input("Groq APIキーを入力", type="password")
 
     if mode == "校則モード":
         uploaded_file = st.file_uploader(
-            "校則ファイルをアップロード", type=["pdf", "txt", "md"]
+            "校則ファイルをアップロード", type=ALLOWED_EXTENSIONS
         )
     else:
         uploaded_file = st.file_uploader(
-            "資料ファイルをアップロード（PDF / TXT / MD）",
-            type=["pdf", "txt", "md"],
+            "資料ファイルをアップロード（PDF / TXT / MD / JSON）",
+            type=ALLOWED_EXTENSIONS,
         )
 
 # モード変更時にチャット履歴をクリア
@@ -47,7 +51,28 @@ if mode == "校則モード":
     st.caption("アップロードした校則データに基づいて回答します。")
 else:
     st.title("資料参照AI（自由資料モード）")
-    st.caption("PDF・テキスト・Markdownなどの資料に基づいて回答します。")
+    st.caption("PDF・テキスト・Markdown・JSONなどの資料に基づいて回答します。")
+
+
+def load_json_documents(tmp_path: str, source_name: str) -> list[Document]:
+    with open(tmp_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    # リスト形式の場合は要素ごとに分割しやすくし、それ以外は整形して1件にまとめる
+    if isinstance(data, list):
+        docs = []
+        for idx, item in enumerate(data):
+            formatted = json.dumps(item, ensure_ascii=False, indent=2)
+            docs.append(
+                Document(
+                    page_content=formatted,
+                    metadata={"source": source_name, "index": idx},
+                )
+            )
+        return docs
+
+    formatted = json.dumps(data, ensure_ascii=False, indent=2)
+    return [Document(page_content=formatted, metadata={"source": source_name})]
 
 
 # ファイル形式に応じた読み込みとデータベース化（キャッシュ化）
@@ -62,6 +87,8 @@ def build_retriever(file_name: str, file_bytes: bytes):
         if suffix == ".pdf":
             loader = PyPDFLoader(tmp_path)
             raw_documents = loader.load()
+        elif suffix == ".json":
+            raw_documents = load_json_documents(tmp_path, file_name)
         else:
             loader = TextLoader(tmp_path, encoding="utf-8")
             raw_documents = loader.load()
@@ -108,7 +135,7 @@ def get_prompt(selected_mode: str) -> ChatPromptTemplate:
 # メイン画面の制御
 if not groq_api_key or not uploaded_file:
     st.info(
-        "左側のサイドバーから「Groq APIキー」の入力と「対象ファイル（PDF / TXT / MD）」のアップロードを行ってください。"
+        "左側のサイドバーから「Groq APIキー」の入力と「対象ファイル（PDF / TXT / MD / JSON）」のアップロードを行ってください。"
     )
 else:
     retriever = build_retriever(uploaded_file.name, uploaded_file.getvalue())
